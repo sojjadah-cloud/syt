@@ -98,31 +98,43 @@ There is deliberately **no public admin registration**. Accounts can only be cre
 
 ---
 
-## Deploy on Render
+## Deploy
 
-1. **Database:** Render dashboard → **New → PostgreSQL**. Use the same region as the web service. Render databases are UTF-8.
-   - The **free** database is **deleted after 30 days**. For real survey data, choose a paid database plan, or use an external free PostgreSQL such as Neon and paste its connection string instead.
-2. **Web service**, connected to this repository, branch `main`. Either runtime works:
-   - **Docker** (uses the included `Dockerfile`, no commands needed). Migrations and the first staff account run when the container starts.
-   - **Node:** Build Command `npm ci && npm run build`, Start Command `npm start`. Migrations and the first staff account run during the build.
-   - In both cases, set **Health Check Path** to `/api/health`.
+The app is a long-lived container: migrations and the first staff account run at start-up, and
+per-IP rate limiting is in process memory. It is therefore meant for a container host
+(Railway, Render, Fly, a VM), not a serverless platform. On Vercel's Hobby plan in particular,
+the 4.5 MB request-body cap would reject the 5 MB staff attachments and rate limiting would
+stop working across invocations.
+
+1. **Database: Neon** ([neon.com](https://neon.com)) → **New Project**, in the region closest to the web service.
+   - Neon's free tier does not expire. Render's **free** database is **deleted after 30 days** and takes the survey down with it, which is why `render.yaml` no longer declares one.
+   - In **Connect**, turn **Connection pooling off** and copy the direct connection string: `prisma migrate deploy` needs a direct connection, and this app runs as a long-lived container with its own pool. Drop any `&channel_binding=require` suffix.
+   - Neon databases are UTF-8, as Arabic answers require.
+2. **Web service**, connected to this repository, branch `main`.
+   - **Railway** ([railway.com](https://railway.com)) → **New Project → Deploy from GitHub repo**. The `Dockerfile` is detected automatically; leave the build and start commands empty. In **Settings → Deploy**, set **Health Check Path** to `/api/health`. Railway injects `PORT`, which the container honours. Railway's Hobby plan is $5/month minimum and never sleeps; its free allowance ($1 of usage) does not cover an always-on service.
+     - Do **not** add `railway.json`: Config as Code was deprecated with a hard cutoff on 2026-12-01, and new services cannot opt into it. Configure the service in the dashboard, or use Infrastructure as Code (`.railway/railway.ts`).
+   - **Render** (`render.yaml` describes the service) → Docker runtime, nothing to enter; or the Node runtime with Build Command `npm ci && npm run build` and Start Command `npm start`. Set **Health Check Path** to `/api/health`.
 3. **Environment** variables on the web service:
 
    | Key | Value |
    |---|---|
-   | `DATABASE_URL` | The database's **Internal Database URL** |
+   | `DATABASE_URL` | The Neon direct connection string (see step 1) |
    | `ADMIN_SESSION_SECRET` | Click **Generate** (any random value of 32+ characters) |
    | `TRUST_PROXY` | `true` |
    | `ADMIN_EMAIL` | Email of the first staff account |
    | `ADMIN_PASSWORD` | Its password (12+ characters). Used only to create the account if it does not exist yet. |
    | `ADMIN_NAME` | Optional display name |
 
-4. **Manual Deploy → Deploy latest commit.** The survey is at `/` and the staff dashboard at `/admin`.
+4. **Deploy**, then check the logs for `[deploy-prepare] Applying database migrations…` followed by the applied migrations. The survey is at `/` and the staff dashboard at `/admin`.
+5. **Only on a host that sleeps** (Render Free), set the repository variable `APP_URL` to the service URL — Settings → Secrets and variables → Actions → Variables. `.github/workflows/keep-alive.yml` stays dormant while that variable is empty, so on Railway there is nothing to do and nothing to disable.
 
-**First-load delay.** The web service now runs on Render's Starter instance (set in `render.yaml`), which never sleeps. On the free instance, Render spin down after 15 minutes without traffic, and the next visit then waits about 50 seconds.
-- The workflow `.github/workflows/keep-alive.yml` pings `/api/health` every 10 minutes so the service stays awake. One always-on service fits within the free 750 instance-hours per month.
-- If the service URL changes, set the repository variable `APP_URL` (Settings → Secrets and variables → Actions → Variables).
-- GitHub may delay scheduled runs and pauses them after 60 days without repository activity. For a guaranteed instant load, use Render's **Starter** instance, which never sleeps, or add an external uptime monitor that hits `/api/health` every 5 minutes.
+**First-load delay (sleeping hosts only).** Render's **Free** instance spins down after 15 minutes without traffic, and the next visit then waits about a minute. It is safe for this app because attachments live in the database, not on the container's disk, which is wiped on every spin-down and redeploy.
+- `.github/workflows/keep-alive.yml` pings `/api/health` every 10 minutes so the service stays awake, once `APP_URL` is set (see step 5). One always-on service fits within Render's free 750 instance-hours per month — but the allowance is per workspace, so a second always-on free service would exhaust it.
+- GitHub may delay scheduled runs and pauses them after 60 days without repository activity. For a guaranteed instant load, use a host that does not sleep (Railway Hobby, Render Starter), or an external uptime monitor that hits `/api/health` every 5 minutes.
+
+**Database outage.** `scripts/deploy-prepare.mjs` never fails the container: if a variable is missing or the database is unreachable, it prints a banner in the logs and the server starts anyway. Visitors then get a clear "answers cannot be saved" message (503 from `/api/submissions`) instead of a bare 502, and `/api/health` stays green — deliberately, since a database-aware health check would make the host take the service down and hide the reason.
+
+The script runs on Render (`RENDER=true`) and Railway (`RAILWAY_ENVIRONMENT`); on any other host, export one of those variables so migrations are applied at start-up.
 
 ## Production deployment
 

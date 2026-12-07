@@ -21,8 +21,10 @@ ARG NEXT_PUBLIC_STUDENT_ID_PATTERN
 RUN npm run build
 
 ENV NODE_ENV=production
+# Default port only. `next start` reads PORT, and the platform's own PORT variable overrides
+# this at runtime — Railway injects one, Render uses 10000 — so do not hardcode it elsewhere.
 ENV PORT=10000
 EXPOSE 10000
 
 # On start: apply database migrations, create the first staff account if configured, then serve.
-CMD ["sh", "-c", "node scripts/render-prepare.mjs && npm start"]
+CMD ["sh", "-c", "node scripts/deploy-prepare.mjs && npm start"]

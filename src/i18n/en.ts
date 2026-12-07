@@ -177,6 +177,8 @@ const en = {
       "A response has already been recorded for this Student ID. If you believe this is an error, please contact the Systems Engineering Department.",
     rateLimited: "Too many attempts. Please wait a few minutes and try again.",
     server: "Your response could not be submitted. Please check your connection and try again.",
+    databaseUnavailable:
+      "Responses cannot be saved at the moment — this is a problem on our side, not with your answers. Keep this tab open and try again in a few minutes. If it continues, please contact the Systems Engineering Department.",
     validation: "Some answers are invalid. Please review the highlighted sections.",
     fixBefore: "Please complete the highlighted fields before continuing.",
   },

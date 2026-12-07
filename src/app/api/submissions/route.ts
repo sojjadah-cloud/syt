@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isDatabaseUnavailable } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isSameOrigin } from "@/lib/same-origin";
 import { createSubmission } from "@/lib/submissions";
@@ -43,6 +44,10 @@ export async function POST(req: NextRequest) {
     if (result.status === "duplicate") return json({ error: "duplicate" }, 409);
     return json({ referenceNo: result.referenceNo }, result.status === "created" ? 201 : 200);
   } catch (e) {
+    if (isDatabaseUnavailable(e)) {
+      console.error("[submissions] database unavailable", e instanceof Error ? e.message : e);
+      return json({ error: "database_unavailable" }, 503, { "Retry-After": "600" });
+    }
     console.error("[submissions] failed to store submission", e instanceof Error ? e.message : e);
     return json({ error: "server" }, 500);
   }

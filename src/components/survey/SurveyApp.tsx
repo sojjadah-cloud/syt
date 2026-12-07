@@ -185,7 +185,15 @@ export function SurveyApp() {
         return;
       }
       setSubmitError(
-        res.status === 409 ? "duplicate" : res.status === 429 ? "rateLimited" : res.status === 400 ? "validation" : "server",
+        res.status === 409
+          ? "duplicate"
+          : res.status === 429
+            ? "rateLimited"
+            : res.status === 503
+              ? "databaseUnavailable"
+              : res.status === 400
+                ? "validation"
+                : "server",
       );
     } catch {
       setSubmitError("server");

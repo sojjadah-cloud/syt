@@ -11,8 +11,12 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    # Dormant until the repository variable APP_URL is set. A host that never sleeps
+    # (Railway Hobby, Render Starter) does not need this workflow, and without the guard it
+    # would fail every 10 minutes against a stale URL and mail the failures to the owner.
+    if: vars.APP_URL != ''
     steps:
       - name: Ping health endpoint
         env:
-          APP_URL: ${{ vars.APP_URL || 'https://mtc-se-survey.onrender.com' }}
+          APP_URL: ${{ vars.APP_URL }}
         run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 "$APP_URL/api/health"
